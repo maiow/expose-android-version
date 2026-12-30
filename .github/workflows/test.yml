@@ -1,89 +1,109 @@
 name: Test Action
 
-on: [push]
+on:
+  push:
+  pull_request:
 
 jobs:
-  test:
+  test-skip-both:
+    name: Both flags false
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
       - name: Create mock build.gradle.kts
         run: |
           mkdir -p app
-          echo "android {" > app/build.gradle.kts
-          echo "    defaultConfig {" >> app/build.gradle.kts
-          echo "        versionName = \"4.22.0\"" >> app/build.gradle.kts
-          echo "        versionCode = 123" >> app/build.gradle.kts
-          echo "    }" >> app/build.gradle.kts
-          echo "}" >> app/build.gradle.kts
+          cat << 'EOF' > app/build.gradle.kts
+          android {
+              defaultConfig {
+                  versionName = "4.22.0"
+                  versionCode = 123
+              }
+          }
+          EOF
 
-      - name: Run action with EXPOSE_CODE false and EXPOSE_NAME false
+      - name: Run action
+        id: extract
         uses: ./
         with:
           EXPOSE_CODE: 'false'
           EXPOSE_NAME: 'false'
 
-      - name: Validate no version information extracted with EXPOSE_CODE false and EXPOSE_NAME false
+      - name: Assert nothing was set
         run: |
-          if [[ -z $ANDROID_VERSION_NAME && -z $ANDROID_VERSION_CODE ]]; then
-            echo "No version information extracted as expected."
-          else
-            echo "Version information extracted when it should not have been."
+          if [[ -n "${ANDROID_VERSION_NAME:-}" || -n "${ANDROID_VERSION_CODE:-}" ]]; then
+            echo "Error: Environment variables should be empty."
+            exit 1
+          fi
+          if [[ -n "${{ steps.extract.outputs.version_name }}" || -n "${{ steps.extract.outputs.version_code }}" ]]; then
+            echo "Error: Step outputs should be empty."
             exit 1
           fi
 
-      - name: Run action with EXPOSE_CODE false and EXPOSE_NAME true
+  test-name-only:
+    name: Name true, Code false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create mock build.gradle.kts
+        run: |
+          mkdir -p app
+          cat << 'EOF' > app/build.gradle.kts
+          android {
+              defaultConfig {
+                  // versionName = "0.0.1"
+                  versionName = "4.22.0"
+                  versionCode = 123
+              }
+          }
+          EOF
+
+      - name: Run action
+        id: extract
         uses: ./
         with:
           EXPOSE_CODE: 'false'
           EXPOSE_NAME: 'true'
 
-      - name: Validate versionName with EXPOSE_CODE false and EXPOSE_NAME true
+      - name: Assert only versionName is set
         run: |
-          content=$(cat app/build.gradle.kts)
-          if [[ $content == *"versionName = \"4.22.0\""* ]]; then
-            echo "Mock build.gradle.kts contains versionName, NAME is $ANDROID_VERSION_NAME"
-          else
-            echo "Mock build.gradle.kts does not contain expected versionName"
-            exit 1
-          fi
+          [[ "${ANDROID_VERSION_NAME:-}" == "4.22.0" ]] || exit 1
+          [[ "${{ steps.extract.outputs.version_name }}" == "4.22.0" ]] || exit 1
+          [[ -z "${ANDROID_VERSION_CODE:-}" ]] || exit 1
+          [[ -z "${{ steps.extract.outputs.version_code }}" ]] || exit 1
 
-      - name: Verify Environment Variables with EXPOSE_CODE false and EXPOSE_NAME true
+  test-both-and-custom-path:
+    name: Both true + custom GRADLE_FILE path
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create mock build.gradle.kts in custom module
         run: |
-          echo "ANDROID_VERSION_NAME: $ANDROID_VERSION_NAME"
-          if [[ $ANDROID_VERSION_NAME == 4.22.0 ]]; then
-            echo "Environment variable for name is set correctly."
-          else
-            echo "Environment variable for name is not set as expected."
-            exit 1
-          fi
+          mkdir -p mobile
+          cat << 'EOF' > mobile/build.gradle.kts
+          android {
+              defaultConfig {
+                  // versionCode = 999
+                  versionName = "4.22.0"
+                  versionCode = 123
+              }
+          }
+          EOF
 
-      - name: Run action with EXPOSE_CODE true and EXPOSE_NAME true
+      - name: Run action
+        id: extract
         uses: ./
         with:
           EXPOSE_CODE: 'true'
           EXPOSE_NAME: 'true'
+          GRADLE_FILE: 'mobile/build.gradle.kts'
 
-      - name: Validate versionName and versionCode with EXPOSE_CODE and EXPOSE_NAME true
+      - name: Assert both env vars and outputs match
         run: |
-          content=$(cat app/build.gradle.kts)
-          if [[ $content == *"versionName = \"4.22.0\""* && $content == *"versionCode = 123"* ]]; then
-            echo "Mock build.gradle.kts contains versionName and versionCode, NAME is $ANDROID_VERSION_NAME, CODE is $ANDROID_VERSION_CODE"
-          else
-            echo "Mock build.gradle.kts does not contain expected values"
-            exit 1
-          fi
-
-      - name: Verify Environment Variables with EXPOSE_CODE and EXPOSE_NAME true
-        run: |
-          echo "ANDROID_VERSION_NAME: $ANDROID_VERSION_NAME"
-          echo "ANDROID_VERSION_CODE: $ANDROID_VERSION_CODE"
-          if [[ $ANDROID_VERSION_NAME == 4.22.0 && $ANDROID_VERSION_CODE == 123 ]]; then
-            echo "Environment variables are set correctly."
-          else
-            echo "Environment variables are not set as expected."
-            exit 1
-          fi
+          [[ "${ANDROID_VERSION_NAME:-}" == "4.22.0" ]] || exit 1
+          [[ "${ANDROID_VERSION_CODE:-}" == "123" ]] || exit 1
+          [[ "${{ steps.extract.outputs.version_name }}" == "4.22.0" ]] || exit 1
+          [[ "${{ steps.extract.outputs.version_code }}" == "123" ]] || exit 1
