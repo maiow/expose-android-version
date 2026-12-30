@@ -46,7 +46,7 @@ jobs:
 
 ```
 ~~~~~~~
-Depending on your set values, and if the `build.gradle.kts` file is found in the `app/`, the action will expose the **version code** as an env var named `ANDROID_VERSION_CODE` and the **version name** as an env var named `ANDROID_VERSION_NAME`, both as string.
+Depending on your configuration, the action extracts `versionCode` and `versionName` from your `build.gradle.kts` file and exposes them as strings in both **environment variables** (`ANDROID_VERSION_CODE`, `ANDROID_VERSION_NAME`) and **step outputs** (`version_code`, `version_name`).
 
 See [Android CI sample](https://github.com/maiow/AndroidCISample) for another example of usage.
 
