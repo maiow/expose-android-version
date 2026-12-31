@@ -41,11 +41,11 @@ jobs:
 
       - name: Print extracted version
         run: |
-          echo "From env: \$ANDROID_VERSION_NAME"
-          echo "From output: \${{ steps.app_version.outputs.version_name }}"
+          echo "From env: $ANDROID_VERSION_NAME"
+          echo "From output: ${{ steps.app_version.outputs.version_name }}"
 
 ```
-~~~~~~~
+
 Depending on your configuration, the action extracts `versionCode` and `versionName` from your `build.gradle.kts` file and exposes them as strings in both **environment variables** (`ANDROID_VERSION_CODE`, `ANDROID_VERSION_NAME`) and **step outputs** (`version_code`, `version_name`).
 
 See [Android CI sample](https://github.com/maiow/AndroidCISample) for another example of usage.
